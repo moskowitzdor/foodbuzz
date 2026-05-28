@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../app.dart';
 import '../models.dart';
@@ -16,23 +17,25 @@ class RestaurantDashboard extends ConsumerStatefulWidget {
 }
 
 class _RestaurantDashboardState extends ConsumerState<RestaurantDashboard> {
-  final _objectiveController =
-      TextEditingController(text: 'Weekday lunch awareness');
-  double _budget = 450;
-
-  @override
-  void dispose() {
-    _objectiveController.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     final restaurant = widget.restaurant;
+    final boostsAsync = ref.watch(restaurantBoostsProvider(restaurant.id));
+    final boosts = boostsAsync.valueOrNull ?? const <Boost>[];
+    final activeBoostCount = boosts
+        .where((boost) =>
+            boost.status != BoostStatus.completed &&
+            boost.status != BoostStatus.cancelled)
+        .length;
 
     return AppScaffold(
       title: restaurant.name,
       actions: [
+        IconButton(
+          tooltip: 'Create boost',
+          onPressed: () => context.go('/restaurant/boosts/new'),
+          icon: const Icon(Icons.add_circle_outline),
+        ),
         IconButton(
           tooltip: 'Sign out',
           onPressed: () async {
@@ -43,6 +46,40 @@ class _RestaurantDashboardState extends ConsumerState<RestaurantDashboard> {
         ),
       ],
       children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 620),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Growth overview',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Track traffic signals, launch boost drafts, and manage campaign progress for ${restaurant.name}.',
+                      ),
+                    ],
+                  ),
+                ),
+                FilledButton.icon(
+                  onPressed: () => context.go('/restaurant/boosts/new'),
+                  icon: const Icon(Icons.rocket_launch),
+                  label: const Text('Create boost'),
+                ),
+              ],
+            ),
+          ),
+        ),
         Wrap(
           spacing: 12,
           runSpacing: 12,
@@ -66,48 +103,55 @@ class _RestaurantDashboardState extends ConsumerState<RestaurantDashboard> {
                 detail: 'Aggregated hourly orders only',
               ),
             ),
-            const SizedBox(
+            SizedBox(
               width: 340,
               child: MetricCard(
                 label: 'Active boosts',
-                value: '0',
+                value: '$activeBoostCount',
                 icon: Icons.campaign,
-                detail: 'Boost creation will save campaigns to Supabase next.',
+                detail: 'Draft, preparing, sent, and live boosts.',
               ),
             ),
           ],
         ),
-        const SectionHeader('Create Boost'),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  controller: _objectiveController,
-                  decoration: const InputDecoration(
-                    labelText: 'Campaign objective',
-                    prefixIcon: Icon(Icons.flag),
-                  ),
+        SectionHeader(
+          'Boosts',
+          trailing: TextButton.icon(
+            onPressed: () => context.go('/restaurant/boosts'),
+            icon: const Icon(Icons.list_alt),
+            label: const Text('View all'),
+          ),
+        ),
+        boostsAsync.when(
+          data: (items) {
+            final recent = items.take(3).toList();
+            if (recent.isEmpty) {
+              return _EmptyStateCard(
+                icon: Icons.campaign,
+                title: 'No boosts yet',
+                message:
+                    'Create your first boost draft to start building campaign history.',
+                action: FilledButton.icon(
+                  onPressed: () => context.go('/restaurant/boosts/new'),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Create boost'),
                 ),
-                const SizedBox(height: 16),
-                Text('Budget: ${currencyFormat.format(_budget)}'),
-                Slider(
-                  min: 150,
-                  max: 1200,
-                  divisions: 21,
-                  value: _budget,
-                  label: currencyFormat.format(_budget),
-                  onChanged: (value) => setState(() => _budget = value),
-                ),
-                FilledButton.icon(
-                  onPressed: null,
-                  icon: const Icon(Icons.rocket_launch),
-                  label: const Text('Boost persistence coming next'),
-                ),
-              ],
-            ),
+              );
+            }
+            return Column(
+              children: recent
+                  .map((boost) => Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _BoostListItem(boost: boost),
+                      ))
+                  .toList(),
+            );
+          },
+          loading: () => const _LoadingCard(),
+          error: (error, _) => _EmptyStateCard(
+            icon: Icons.error_outline,
+            title: 'Could not load boosts',
+            message: error.toString(),
           ),
         ),
         const SectionHeader('Recommended Creators'),
@@ -117,14 +161,27 @@ class _RestaurantDashboardState extends ConsumerState<RestaurantDashboard> {
           message:
               'Creator recommendations will appear after creator profiles and boost persistence are connected.',
         ),
-        const SectionHeader('Boosts'),
-        const _EmptyStateCard(
-          icon: Icons.campaign,
-          title: 'No boosts yet',
-          message:
-              'The next build step is saving boost drafts to Supabase for this restaurant.',
-        ),
       ],
+    );
+  }
+}
+
+class _BoostListItem extends StatelessWidget {
+  const _BoostListItem({required this.boost});
+
+  final Boost boost;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.campaign),
+        title: Text(boost.objective),
+        subtitle: Text(
+          '${currencyFormat.format(boost.budgetCents / 100)} budget | ${boost.estimatedReach} estimated reach',
+        ),
+        trailing: StatusChip(boostStatusLabel(boost.status)),
+      ),
     );
   }
 }
@@ -134,33 +191,59 @@ class _EmptyStateCard extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.message,
+    this.action,
   });
 
   final IconData icon;
   final String title;
   final String message;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: Theme.of(context).colorScheme.primary),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 4),
-                  Text(message),
-                ],
-              ),
+            Row(
+              children: [
+                Icon(icon, color: Theme.of(context).colorScheme.primary),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          style: Theme.of(context).textTheme.titleMedium),
+                      const SizedBox(height: 4),
+                      Text(message),
+                    ],
+                  ),
+                ),
+              ],
             ),
+            if (action != null) ...[
+              const SizedBox(height: 12),
+              action!,
+            ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _LoadingCard extends StatelessWidget {
+  const _LoadingCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Card(
+      child: Padding(
+        padding: EdgeInsets.all(16),
+        child: Center(child: CircularProgressIndicator()),
       ),
     );
   }

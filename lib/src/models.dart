@@ -6,6 +6,10 @@ enum InviteStatus { pending, accepted, rejected, postSubmitted, verified }
 
 enum ValidationStatus { pending, approved, rejected }
 
+enum TransactionStatus { pendingAuthorization, authorized, captured, cancelled }
+
+enum PayoutStatus { pending, paid, cancelled }
+
 class AppSession {
   const AppSession({
     required this.userId,
@@ -110,6 +114,7 @@ class Boost {
     required this.budgetCents,
     required this.estimatedReach,
     required this.status,
+    this.restaurant,
   });
 
   final String id;
@@ -118,6 +123,7 @@ class Boost {
   final int budgetCents;
   final int estimatedReach;
   final BoostStatus status;
+  final Restaurant? restaurant;
 
   Boost copyWith({BoostStatus? status}) {
     return Boost(
@@ -127,8 +133,19 @@ class Boost {
       budgetCents: budgetCents,
       estimatedReach: estimatedReach,
       status: status ?? this.status,
+      restaurant: restaurant,
     );
   }
+}
+
+class BoostCreationInput {
+  const BoostCreationInput({
+    required this.objective,
+    required this.budgetCents,
+  });
+
+  final String objective;
+  final int budgetCents;
 }
 
 class BoostInvite {
@@ -137,6 +154,9 @@ class BoostInvite {
     required this.boostId,
     required this.creatorId,
     required this.status,
+    this.boost,
+    this.restaurant,
+    this.creator,
     this.postUrl,
   });
 
@@ -144,17 +164,59 @@ class BoostInvite {
   final String boostId;
   final String creatorId;
   final InviteStatus status;
+  final Boost? boost;
+  final Restaurant? restaurant;
+  final Creator? creator;
   final String? postUrl;
 
-  BoostInvite copyWith({InviteStatus? status, String? postUrl}) {
+  BoostInvite copyWith({
+    InviteStatus? status,
+    Boost? boost,
+    Restaurant? restaurant,
+    Creator? creator,
+    String? postUrl,
+  }) {
     return BoostInvite(
       id: id,
       boostId: boostId,
       creatorId: creatorId,
       status: status ?? this.status,
+      boost: boost ?? this.boost,
+      restaurant: restaurant ?? this.restaurant,
+      creator: creator ?? this.creator,
       postUrl: postUrl ?? this.postUrl,
     );
   }
+}
+
+class CampaignTransaction {
+  const CampaignTransaction({
+    required this.id,
+    required this.boostId,
+    required this.amountCents,
+    required this.currency,
+    required this.status,
+  });
+
+  final String id;
+  final String boostId;
+  final int amountCents;
+  final String currency;
+  final TransactionStatus status;
+}
+
+class CreatorPayout {
+  const CreatorPayout({
+    required this.id,
+    required this.boostInviteId,
+    required this.amountCents,
+    required this.status,
+  });
+
+  final String id;
+  final String boostInviteId;
+  final int amountCents;
+  final PayoutStatus status;
 }
 
 class OrderAggregate {

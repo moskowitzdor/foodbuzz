@@ -150,3 +150,20 @@ String validationStatusLabel(ValidationStatus status) {
     ValidationStatus.rejected => 'Needs review',
   };
 }
+
+String transactionStatusLabel(TransactionStatus status) {
+  return switch (status) {
+    TransactionStatus.pendingAuthorization => 'Payment pending',
+    TransactionStatus.authorized => 'Payment authorized',
+    TransactionStatus.captured => 'Payment captured',
+    TransactionStatus.cancelled => 'Payment cancelled',
+  };
+}
+
+String payoutStatusLabel(PayoutStatus status) {
+  return switch (status) {
+    PayoutStatus.pending => 'Payout pending',
+    PayoutStatus.paid => 'Paid',
+    PayoutStatus.cancelled => 'Payout cancelled',
+  };
+}

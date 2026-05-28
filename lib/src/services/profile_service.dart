@@ -37,6 +37,26 @@ class ProfileService {
     return _creatorFromRow(row);
   }
 
+  Future<List<Creator>> fetchCreatorsForAdmin() async {
+    final rows = await _requireClient()
+        .from('influencers')
+        .select(
+          'id, display_name, bio, food_interests, validation_status, engagement_quality, follower_quality, availability_score, past_campaign_performance',
+        )
+        .order('created_at', ascending: false);
+
+    return rows.map<Creator>((row) => _creatorFromRow(row)).toList();
+  }
+
+  Future<void> updateCreatorValidationStatus({
+    required String creatorId,
+    required ValidationStatus status,
+  }) async {
+    await _requireClient()
+        .from('influencers')
+        .update({'validation_status': status.name}).eq('id', creatorId);
+  }
+
   Future<Restaurant> createRestaurant({
     required String ownerId,
     required RestaurantOnboardingInput input,
